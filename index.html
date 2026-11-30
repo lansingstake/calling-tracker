@@ -5131,7 +5131,12 @@
       // Fire API in background
       const updates = {};
       updates[voteHeader] = voteValue;
-      
+
+      // Action items share this toggle (their column holds TRUE/FALSE, not a vote)
+      const isAction = type === 'Actions';
+      const savedMessage = !isAction ? 'Vote registered!' :
+                           voteValue === 'TRUE' ? 'Action Marked Complete' : 'Action Marked Incomplete';
+
       apiCall('updateRecord', {
         type: type,
         timestamp: timestamp,
@@ -5140,11 +5145,11 @@
       })
       .then(res => {
         if (res.success) {
-          showToast('Vote registered!', 'success');
+          showToast(savedMessage, 'success');
         } else {
           // Revert on failure
           record[voteHeader] = previousValue;
-          showToast(res.error || 'Vote failed — reverted', 'error');
+          showToast(res.error || (isAction ? 'Update failed — reverted' : 'Vote failed — reverted'), 'error');
           if (state.activeRecord && state.activeRecord.record === record) {
             renderModalContent(type, record);
             lucide.createIcons();
@@ -5155,7 +5160,7 @@
       .catch(() => {
         // Revert on network error
         record[voteHeader] = previousValue;
-        showToast('Connection error — vote reverted', 'error');
+        showToast(isAction ? 'Connection error — change reverted' : 'Connection error — vote reverted', 'error');
         if (state.activeRecord && state.activeRecord.record === record) {
           renderModalContent(type, record);
           lucide.createIcons();
