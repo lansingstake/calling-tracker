@@ -197,22 +197,25 @@ On a phone, a card at the top of the app asks you to put it on your Home Screen.
 
 ### Turning On Phone Notifications
 1. Open the app on your phone and sign in with your own name.
-2. Tap **Turn on** on the card, or tap the **bell** at the top.
-3. Allow notifications when your phone asks. Tap **Send a test** to see one.
+2. The app asks whether to turn on notifications. Tap **Turn on**, then **Allow** when your phone asks. You can also use the **bell** at the top anytime.
+3. Tap the bell and **Send a test** to see one.
 
-Do this on each device you want notified. Signing out turns that device off.
+**Maybe later** asks again in three days. **Never** stops asking you on that device; the bell still turns them on. If you once told your phone not to allow them, the app shows how to allow them again.
+
+Do this on each phone you want notified. Signing out turns that device off.
 
 ### What Gets Sent
 | Notification | When | Who gets it |
 |---|---|---|
-| **Vote needed** | A calling or ordination reaches HC Approval | High councilors who haven't voted |
+| **Vote needed** | An admin or presidency member sends a vote request (Section 4), or a scheduled one goes out | High councilors who haven't voted on those records |
+| **Vote still needed** | Once, on the next reminder day after the request | High councilors who still haven't voted |
 | **New action item** | It's created, or you're added to it | The people it was assigned to |
 | **Open action items** | On the days chosen in Settings | Everyone who hasn't marked theirs complete |
 
-Notifications never show a member's name or a calling, because they appear on a locked screen. A record hidden from someone never notifies them.
+Notifications never show a member's name or a calling, because they appear on a locked screen. A record hidden from someone never notifies them. Saving a vote request to Drafts notifies nobody, because the app can't see when you send it from Gmail.
 
 ### Choosing What Is Sent *(Admin Only)*
-In **Settings > Phone Notifications**, turn each kind on or off and pick the days and time for open action item reminders. Changes save automatically. The card also lists who has notifications on and who doesn't yet.
+In **Settings > Phone Notifications**, turn each kind on or off and pick the reminder days and time. Open action items repeat on every reminder day; a vote request repeats only once. With no days chosen, nothing repeats. Changes save automatically. The card also lists who has notifications on and who doesn't yet.
 
 ---
 

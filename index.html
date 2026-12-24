@@ -256,7 +256,7 @@
   <!-- Main Content Container -->
   <main class="flex-grow w-full max-w-md mx-auto px-4 py-4">
 
-    <!-- On phones: put the app on the Home Screen, then turn on notifications -->
+    <!-- On phones: put the app on the Home Screen -->
     <div id="phone-card" class="hidden mb-4"></div>
 
     <!-- 1. LOGIN SCREEN -->
@@ -989,7 +989,7 @@
             <input type="datetime-local" id="remote-approval-schedule" class="w-full glass rounded-lg px-2.5 py-2 text-base text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500">
             <p class="text-xs text-slate-500 mt-1">Leave blank to send immediately. Confidentiality restrictions are re-checked at the scheduled time.</p>
           </div>
-          <p id="remote-approval-draft-note" class="text-xs text-slate-500 mt-1 hidden">Saves the vote email(s) to the admin Gmail account's Drafts so you can check them for accuracy — nothing sends until you send the drafts from Gmail.</p>
+          <p id="remote-approval-draft-note" class="text-xs text-slate-500 mt-1 hidden">Saves the vote email(s) to the admin Gmail account's Drafts so you can check them for accuracy — nothing sends until you send the drafts from Gmail. Phones aren't notified for drafts, only when you send or schedule from here.</p>
         </div>
 
         <!-- Send Button -->
@@ -1871,6 +1871,8 @@
       
       showView('login');
       state.pushStatus = 'off';
+      state.pushOn = [];
+      askForPush(); // closes it if it was open
       renderPhoneCard();
       showToast('Logged out successfully', 'info');
     }
@@ -1988,7 +1990,7 @@
     // responses echo the deployed backend's version; a mismatch means the
     // Apps Script deployment is stale (pasted but never redeployed as a new
     // version) and admins get warned instead of silently hitting old behavior.
-    const EXPECTED_BACKEND_VERSION = '2026-12-24.2';
+    const EXPECTED_BACKEND_VERSION = '2026-12-24.3';
 
     function warnIfBackendStale(res) {
       if (state.isDemo || state.role !== 'admin' || state.backendStaleWarned) return;
@@ -2137,6 +2139,7 @@
         }))
         .then(json => {
           maybeFlushClientEvents(action);
+          if (json.push && !body.viewAsBy) state.pushOn = json.push.on || [];
           if (json.push && json.push.key && json.push.key !== state.pushKey) {
             state.pushKey = json.push.key;
             if (state.role) checkPush();
@@ -7800,11 +7803,9 @@
 
     async function turnOnPush() {
       // Asked first and directly from the tap: iPhones and Firefox insist on it
-      if (await Notification.requestPermission() !== 'granted') {
-        throw new Error(thisDevice.apple
-          ? `Notifications are off for this app. In the ${thisDevice.on}'s Settings, open Notifications, choose Callings and allow them. Then try again.`
-          : "Notifications are blocked for this site. Allow them in your browser's site settings, then try again.");
-      }
+      const answer = await Notification.requestPermission();
+      if (answer === 'denied') throw new Error(allowSteps());
+      if (answer !== 'granted') throw new Error('Your device asks whether to allow notifications. Try again and tap Allow.');
       const manager = (await workerReady).pushManager;
       let sub = await currentPush();
       if (!sub) {
@@ -7813,6 +7814,17 @@
         sub = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
       }
       try { await saveThisDevice(sub); } catch (err) { await sub.unsubscribe(); throw err; }
+      ['tracker_notify_later', 'tracker_notify_never'].forEach(key => remember(key, null));
+      state.pushOn = [...(state.pushOn || []), deviceLabel()];
+    }
+
+    // Once somebody has said no to the device's own question it never asks again,
+    // so this is the only way back
+    function allowSteps() {
+      if (thisDevice.apple) return `In the ${thisDevice.on}'s Settings, open Notifications, choose Callings and allow them.`;
+      if (thisDevice.on !== 'Android') return 'Click the icon at the left end of the address and allow notifications for this site.';
+      return isInstalled() ? 'Press and hold the Callings icon on your Home screen, tap App info, then Notifications, and allow them.'
+        : 'Tap the icon at the left end of the address, open Permissions and allow notifications.';
     }
 
     // who: the sign-in to use when this happens on the way out of the app
@@ -7841,15 +7853,80 @@
       } catch (err) { status = 'unsupported'; }
       state.pushStatus = status;
       renderPhoneCard();
+      askForPush();
       return status;
     }
+    // Coming back to an app left open, or from the phone's own settings
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && state.role) checkPush(); });
 
-    // The card above every screen on a phone: first the app, then its notifications
-    function phoneCardFor(s) {
-      if (!s.phone) return '';
-      if (!s.installed && (s.offered || !s.haveApp) && !isQuiet(s.installLater, s.now)) return 'install';
-      if (s.canUse && s.status === 'off' && !isQuiet(s.notifyLater, s.now)) return 'notify';
-      return '';
+    // Asking people who don't have notifications on. "Maybe later" waits three days;
+    // "Never" is for this person on this device. A phone asks for itself. A computer
+    // only asks somebody who doesn't get them anywhere.
+    function shouldAskForPush(s) {
+      if (!s.canUse || s.never === s.username || isQuiet(s.later, s.now)) return false;
+      return s.phone ? s.status === 'off' || s.status === 'blocked' : s.status === 'off' && !s.on.length;
+    }
+
+    function askForPush() {
+      const open = document.getElementById('push-prompt');
+      const ask = shouldAskForPush({ canUse: canUsePush(), status: state.pushStatus, phone: thisDevice.phone, on: state.pushOn || [], username: state.username,
+        never: remembered('tracker_notify_never'), later: Number(remembered('tracker_notify_later')), now: Date.now() });
+      if (!ask) { if (open) open.remove(); return; }
+      // Never on top of something they are in the middle of
+      if (open || document.getElementById('phone-dialog') || !document.getElementById('record-modal').classList.contains('hidden')) return;
+      const overlay = document.createElement('div');
+      overlay.id = 'push-prompt';
+      overlay.className = 'fixed inset-0 bg-black/60 z-[100] flex items-center justify-center backdrop-blur-sm';
+      document.body.appendChild(overlay);
+      drawPushPrompt();
+    }
+
+    function drawPushPrompt(problem, busy) {
+      const overlay = document.getElementById('push-prompt');
+      if (!overlay) return;
+      const blocked = state.pushStatus === 'blocked';
+      overlay.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-labelledby="push-prompt-title" class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-sm w-full mx-4 p-6 text-center">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto"><i data-lucide="bell-ring" class="w-7 h-7"></i></div>
+          <h3 id="push-prompt-title" class="text-lg font-bold text-slate-100 mt-4">${blocked ? 'Notifications are blocked' : 'Turn on notifications?'}</h3>
+          <p class="text-sm text-slate-400 mt-1.5">${blocked ? escapeHtml(allowSteps()) + ' Then come back and tap the button.' :
+            `You'll hear when ${state.role === 'hc' ? 'your vote is needed or ' : ''}an action item is yours. Names never show.`}</p>
+          ${problem ? `<p role="alert" class="text-sm text-red-400 mt-3">${escapeHtml(problem)}</p>` : ''}
+          <button type="button" onclick="answerPushPrompt('on')" ${busy ? 'disabled' : ''} class="w-full mt-5 py-3 rounded-xl text-base font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ${busy ? 'opacity-70' : ''}">${busy ? 'Turning on...' : blocked ? "I've allowed them" : 'Turn on'}</button>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <button type="button" onclick="answerPushPrompt('later')" class="py-2.5 rounded-xl text-sm font-semibold bg-slate-800 border border-slate-700 text-slate-300">Maybe later</button>
+            <button type="button" onclick="answerPushPrompt('never')" class="py-2.5 rounded-xl text-sm font-semibold bg-slate-800 border border-slate-700 text-slate-300">Never</button>
+          </div>
+        </div>`;
+      lucide.createIcons();
+    }
+
+    async function answerPushPrompt(answer) {
+      const close = () => { const o = document.getElementById('push-prompt'); if (o) o.remove(); };
+      if (answer === 'later') { remember('tracker_notify_later', String(Date.now())); close(); return; }
+      if (answer === 'never') {
+        remember('tracker_notify_never', state.username);
+        close();
+        showToast("You won't be asked again here. The bell at the top turns them on anytime.", 'info', 6000);
+        return;
+      }
+      const wasBlocked = state.pushStatus === 'blocked';
+      drawPushPrompt('', true);
+      try {
+        await turnOnPush();
+        close();
+        showToast('Notifications are on.', 'success');
+        await checkPush();
+      } catch (err) {
+        state.pushStatus = Notification.permission === 'denied' ? 'blocked' : 'off';
+        // The blocked version of the prompt already says how to allow them
+        drawPushPrompt(state.pushStatus !== 'blocked' ? err.message : wasBlocked ? 'They are still blocked.' : '');
+      }
+    }
+
+    // The card above every screen on a phone where the app isn't installed
+    function shouldAskToInstall(s) {
+      return s.phone && !s.installed && (s.offered || !s.haveApp) && !isQuiet(s.later, s.now);
     }
 
     function renderPhoneCard() {
@@ -7862,38 +7939,32 @@
       }
       const box = document.getElementById('phone-card');
       if (!box) return;
-      const card = phoneCardFor({
-        phone: thisDevice.phone, installed: isInstalled(), offered: !!installOffer, haveApp: remembered('tracker_app_here') === '1', now: Date.now(),
-        installLater: Number(remembered('tracker_install_later')), notifyLater: Number(remembered('tracker_notify_later')), canUse: canUsePush(), status: state.pushStatus
+      const ask = shouldAskToInstall({
+        phone: thisDevice.phone, installed: isInstalled(), offered: !!installOffer, now: Date.now(), later: Number(remembered('tracker_install_later')),
+        // Safari can't tell that its Home Screen app exists, but the app says so when it signs up
+        haveApp: remembered('tracker_app_here') === '1' || (state.pushOn || []).includes(`${thisDevice.on}, app`)
       });
-      box.classList.toggle('hidden', !card);
-      const install = card === 'install';
-      box.innerHTML = !card ? '' : `
+      box.classList.toggle('hidden', !ask);
+      box.innerHTML = !ask ? '' : `
         <div class="glass rounded-2xl p-4 border border-indigo-500/40 shadow-xl">
           <div class="flex items-start gap-3">
             <img src="icons/icon-192.png" alt="" class="w-11 h-11 rounded-xl flex-shrink-0">
             <div class="min-w-0">
-              <h2 class="text-base font-bold text-slate-100">${install ? 'Put this app on your Home Screen' : `Get notified on this ${thisDevice.apple ? thisDevice.on : 'phone'}`}</h2>
-              <p class="text-sm text-slate-400 mt-0.5">${!install ? "You'll hear when your vote is needed or an action item is yours." :
-                thisDevice.apple ? `It opens like any other app, and it's the only way to get notifications on an ${thisDevice.on}.` :
+              <h2 class="text-base font-bold text-slate-100">Put this app on your Home Screen</h2>
+              <p class="text-sm text-slate-400 mt-0.5">${thisDevice.apple ? `It opens like any other app, and it's the only way to get notifications on an ${thisDevice.on}.` :
                 'It opens like any other app, without the browser around it.'}</p>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2 mt-3">
-            <button onclick="${install ? `putPhoneCardOff('install')` : `putPhoneCardOff('notify')`}" class="py-2.5 rounded-xl text-sm font-semibold bg-slate-800 border border-slate-700 text-slate-300">Not now</button>
-            <button onclick="${install ? 'installApp()' : 'openPhoneDialog(true)'}" class="py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">${!install ? 'Turn on' : installOffer ? 'Install' : 'Show me how'}</button>
+            <button onclick="remember('tracker_install_later', String(Date.now())); renderPhoneCard()" class="py-2.5 rounded-xl text-sm font-semibold bg-slate-800 border border-slate-700 text-slate-300">Not now</button>
+            <button onclick="installApp()" class="py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">${installOffer ? 'Install' : 'Show me how'}</button>
           </div>
         </div>`;
       lucide.createIcons();
     }
 
-    function putPhoneCardOff(which) {
-      remember(`tracker_${which}_later`, String(Date.now()));
-      renderPhoneCard();
-    }
-
     // The bell: notifications for this device, and the steps for the Home Screen
-    function openPhoneDialog(turnOnNow) {
+    function openPhoneDialog() {
       closePhoneDialog();
       const overlay = document.createElement('div');
       overlay.id = 'phone-dialog';
@@ -7902,7 +7973,6 @@
       document.body.appendChild(overlay);
       document.addEventListener('keydown', phoneDialogKeys);
       drawPhoneDialog();
-      if (turnOnNow === true) flipPush();
     }
     function phoneDialogKeys(e) { if (e.key === 'Escape') closePhoneDialog(); }
     function closePhoneDialog() {
@@ -8005,11 +8075,11 @@
       const on = (state.notifyPeople || []).filter(p => p.devices.length), off = (state.notifyPeople || []).filter(p => !p.devices.length);
       box.innerHTML = `
         <div class="space-y-3">
-          ${tick('votes', 'A vote is needed', "As soon as a calling or ordination reaches HC Approval, to each high councilor who hasn't voted.")}
+          ${tick('votes', 'A vote is needed', "When you send a vote request, to each high councilor who hasn't voted. It repeats once, on the next reminder day.")}
           ${tick('actions', 'A new action item', "As soon as it's assigned, to the people it's assigned to.")}
         </div>
         <div>
-          <p class="text-sm font-semibold text-slate-200">Remind people about open action items on</p>
+          <p class="text-sm font-semibold text-slate-200">Reminder days</p>
           <div class="flex justify-between gap-1 mt-2" role="group" aria-label="Reminder days">
             ${days.map((d, i) => `<button type="button" aria-label="${d}" aria-pressed="${s.days.includes(i)}" onclick="toggleNotifyDay(${i})" class="w-10 h-10 rounded-full text-sm font-bold border transition-colors ${s.days.includes(i) ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}">${d[0]}</button>`).join('')}
           </div>
@@ -8018,13 +8088,13 @@
               ${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === s.hour ? 'selected' : ''}>${hourName(h)}</option>`).join('')}
             </select>
           </label>
-          <p class="text-xs text-slate-400 mt-1.5">${s.days.length ? `Goes to everyone who hasn't marked theirs complete, sometime between ${hourName(s.hour)} and ${hourName((s.hour + 1) % 24)}.` : 'No days chosen, so open action items are not repeated.'}</p>
+          <p class="text-xs text-slate-400 mt-1.5">${s.days.length ? `Open action items go to everyone who hasn't marked theirs complete, sometime between ${hourName(s.hour)} and ${hourName((s.hour + 1) % 24)}. A vote request from an earlier day gets its one repeat then too.` : 'No days chosen, so open action items and votes are not repeated.'}</p>
         </div>
         <p class="text-xs font-semibold h-4 ${said && said.bad ? 'text-red-400' : 'text-emerald-400'}" role="status">${said ? escapeHtml(said.text) : ''}</p>
         <div class="border-t border-slate-800 pt-3">
           <p class="text-sm font-semibold text-slate-200">Who has notifications on</p>
           ${on.length ? `<ul class="mt-1 space-y-0.5">${on.map(p => `<li class="text-sm text-slate-300">${escapeHtml(p.name)} <span class="text-xs text-slate-400">${escapeHtml([...new Set(p.devices)].join('; '))}</span></li>`).join('')}</ul>` : '<p class="text-sm text-slate-400 mt-1">Nobody yet.</p>'}
-          ${off.length ? `<p class="text-xs text-slate-400 mt-2">Not yet: ${off.map(p => escapeHtml(p.name)).join(', ')}. Each person turns them on with the bell at the top of the app.</p>` : ''}
+          ${off.length ? `<p class="text-xs text-slate-400 mt-2">Not yet: ${off.map(p => escapeHtml(p.name)).join(', ')}. The app asks them when they open it, unless they chose Never.</p>` : ''}
         </div>`;
     }
 
