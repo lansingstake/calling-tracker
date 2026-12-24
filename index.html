@@ -7729,12 +7729,14 @@
     const thisDevice = deviceOf(navigator.userAgent, navigator.maxTouchPoints);
     const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const remembered = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+    // Android's browser shares its storage with the app, so a tab there knows about it too
+    const hasApp = () => isInstalled() || remembered('tracker_app_here') === '1';
     const remember = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* storage can be off */ } };
 
     // Browsers that can install from a button say so with this event, and only while
     // the app isn't installed, so one that was removed is noticed too.
     let installOffer = null;
-    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installOffer = e; remember('tracker_app_here', null); renderPhoneCard(); });
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installOffer = e; remember('tracker_app_here', null); renderPhoneCard(); askForPush(); });
     window.addEventListener('appinstalled', () => { installOffer = null; remember('tracker_app_here', '1'); renderPhoneCard(); });
 
     // The install file. On an iPhone or iPad an app keeps its storage apart from the
@@ -7858,17 +7860,17 @@
     // Coming back to an app left open, or from the phone's own settings
     document.addEventListener('visibilitychange', () => { if (!document.hidden && state.role) checkPush(); });
 
-    // Asking people who don't have notifications on. "Maybe later" waits three days;
-    // "Never" is for this person on this device. A phone asks for itself. A computer
-    // only asks somebody who doesn't get them anywhere.
+    // Asking people who don't have notifications on, and only on a phone that has the
+    // app: until then the install card is the one thing to ask for, and a computer never
+    // asks. "Maybe later" waits three days; "Never" is for this person on this device.
     function shouldAskForPush(s) {
-      if (!s.canUse || s.never === s.username || isQuiet(s.later, s.now)) return false;
-      return s.phone ? s.status === 'off' || s.status === 'blocked' : s.status === 'off' && !s.on.length;
+      if (!s.phone || !s.hasApp || !s.canUse || s.never === s.username || isQuiet(s.later, s.now)) return false;
+      return s.status === 'off' || s.status === 'blocked';
     }
 
     function askForPush() {
       const open = document.getElementById('push-prompt');
-      const ask = shouldAskForPush({ canUse: canUsePush(), status: state.pushStatus, phone: thisDevice.phone, on: state.pushOn || [], username: state.username,
+      const ask = shouldAskForPush({ canUse: canUsePush(), status: state.pushStatus, phone: thisDevice.phone, hasApp: hasApp(), username: state.username,
         never: remembered('tracker_notify_never'), later: Number(remembered('tracker_notify_later')), now: Date.now() });
       if (!ask) { if (open) open.remove(); return; }
       // Never on top of something they are in the middle of
@@ -7941,7 +7943,7 @@
       const ask = shouldAskToInstall({
         phone: thisDevice.phone, installed: isInstalled(), offered: !!installOffer, now: Date.now(), later: Number(remembered('tracker_install_later')),
         // Safari can't tell that its Home Screen app exists, but the app says so when it signs up
-        haveApp: remembered('tracker_app_here') === '1' || (state.pushOn || []).includes(`${thisDevice.on}, app`)
+        haveApp: hasApp() || (state.pushOn || []).includes(`${thisDevice.on}, app`)
       });
       box.classList.toggle('hidden', !ask);
       box.innerHTML = !ask ? '' : `

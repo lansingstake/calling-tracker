@@ -200,7 +200,7 @@ On a phone, a card at the top of the app asks you to put it on your Home Screen.
 
 ### Turning On Phone Notifications
 1. Open the app on your phone and sign in with your own name.
-2. The app asks whether to turn on notifications. Tap **Turn on**, then **Allow** when your phone asks. You can also use the **bell** at the top anytime.
+2. Once the app is on your Home Screen, it asks whether to turn on notifications. Tap **Turn on**, then **Allow** when your phone asks. It never asks on a computer or on a phone without the app; use the **bell** at the top there.
 3. Tap the bell and **Send a test** to see one.
 
 **Maybe later** asks again in three days. **Never** stops asking you on that device; the bell still turns them on. If you once told your phone not to allow them, the app shows how to allow them again.
