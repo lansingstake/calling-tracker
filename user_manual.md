@@ -135,8 +135,11 @@ Admins can send an email to all High Councilors requesting remote approval votes
 1. On the **Active Tracker** view of the Dashboard, tap the amber **"Send Remote Approval Request"** button.
 2. A modal will appear listing all callings and ordinations currently at the "HC Approval" step.
 3. Use the **Select All** checkbox or individually select the records you want to send for approval.
-4. Tap **"Send Approval Request to High Council."**
-5. An email will be sent to all High Councilors who have email addresses listed in the roster.
+4. Choose when it goes out: **Send Now** (already selected), or **Schedule Send**, which brings up a date and time.
+5. Tap the amber button at the bottom.
+6. An email goes to all High Councilors who have email addresses listed in the roster, and a phone notification to those who turned them on and haven't voted (Section 6).
+
+Scheduled requests that haven't gone out yet are listed at the top of the same window, where you can cancel them.
 
 > **Note:** This button is only visible on the Active Tracker view and is hidden on the Conference and Actions views.
 
@@ -212,7 +215,7 @@ Do this on each phone you want notified. Signing out turns that device off.
 | **New action item** | It's created, or you're added to it | The people it was assigned to |
 | **Open action items** | On the days chosen in Settings | Everyone who hasn't marked theirs complete |
 
-Notifications never show a member's name or a calling, because they appear on a locked screen. A record hidden from someone never notifies them. Saving a vote request to Drafts notifies nobody, because the app can't see when you send it from Gmail.
+Notifications never show a member's name or a calling, because they appear on a locked screen. A record hidden from someone never notifies them.
 
 ### Choosing What Is Sent *(Admin Only)*
 In **Settings > Phone Notifications**, turn each kind on or off and pick the reminder days and time. Open action items repeat on every reminder day; a vote request repeats only once. With no days chosen, nothing repeats. Changes save automatically. The card also lists who has notifications on and who doesn't yet.
@@ -262,7 +265,7 @@ To deploy this app for an entirely new stake, you will need to set up the Google
 4. **Deploy Google Apps Script:**
    - Open the Apps Script editor from the new Google Sheet (Extensions > Apps Script).
    - Copy the `Code.js` backend script into the editor.
-   - Choose **authorizeServices** in the toolbar, click **Run**, and approve every permission. Email drafts, scheduled sends and phone notifications need them.
+   - Choose **authorizeServices** in the toolbar, click **Run**, and approve every permission. Email, scheduled sends and phone notifications need them.
    - Deploy as a Web App (Deploy > New Deployment). Set "Execute as: Me" and "Who has access: Anyone."
    - Copy the resulting Web App URL.
 

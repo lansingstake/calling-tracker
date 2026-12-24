@@ -973,23 +973,22 @@
         <!-- Records List -->
         <div id="remote-approval-records" class="space-y-2"></div>
 
-        <!-- Delivery: schedule send vs save to drafts -->
+        <!-- Delivery: now, or at a chosen time -->
         <div id="remote-approval-schedule-wrap" class="pt-2 border-t border-slate-800">
           <div class="flex items-center gap-5 mb-2 flex-wrap">
             <label class="flex items-center gap-2 text-sm font-medium text-slate-200 cursor-pointer">
-              <input type="radio" name="remote-approval-mode" id="remote-approval-mode-send" value="send" checked onchange="updateRemoteApprovalMode()" class="w-4 h-4 text-amber-500 focus:ring-amber-500 bg-slate-800 border-slate-700">
-              <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>Schedule Send
+              <input type="radio" name="remote-approval-mode" id="remote-approval-mode-now" value="now" checked onchange="updateRemoteApprovalMode()" class="w-4 h-4 text-amber-500 focus:ring-amber-500 bg-slate-800 border-slate-700">
+              <i data-lucide="send" class="w-3.5 h-3.5 text-amber-400"></i>Send Now
             </label>
             <label class="flex items-center gap-2 text-sm font-medium text-slate-200 cursor-pointer">
-              <input type="radio" name="remote-approval-mode" id="remote-approval-mode-draft" value="draft" onchange="updateRemoteApprovalMode()" class="w-4 h-4 text-amber-500 focus:ring-amber-500 bg-slate-800 border-slate-700">
-              <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-400"></i>Save in Drafts
+              <input type="radio" name="remote-approval-mode" id="remote-approval-mode-schedule" value="schedule" onchange="updateRemoteApprovalMode()" class="w-4 h-4 text-amber-500 focus:ring-amber-500 bg-slate-800 border-slate-700">
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>Schedule Send
             </label>
           </div>
-          <div id="remote-approval-schedule-fields">
-            <input type="datetime-local" id="remote-approval-schedule" class="w-full glass rounded-lg px-2.5 py-2 text-base text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500">
-            <p class="text-xs text-slate-500 mt-1">Leave blank to send immediately. Confidentiality restrictions are re-checked at the scheduled time.</p>
+          <div id="remote-approval-schedule-fields" class="hidden">
+            <input type="datetime-local" id="remote-approval-schedule" aria-label="Date and time to send" class="w-full glass rounded-lg px-2.5 py-2 text-base text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500">
+            <p class="text-xs text-slate-500 mt-1">Choose the date and time to send it. Confidentiality restrictions are re-checked then.</p>
           </div>
-          <p id="remote-approval-draft-note" class="text-xs text-slate-500 mt-1 hidden">Saves the vote email(s) to the admin Gmail account's Drafts so you can check them for accuracy — nothing sends until you send the drafts from Gmail. Phones aren't notified for drafts, only when you send or schedule from here.</p>
         </div>
 
         <!-- Send Button -->
@@ -1990,7 +1989,7 @@
     // responses echo the deployed backend's version; a mismatch means the
     // Apps Script deployment is stale (pasted but never redeployed as a new
     // version) and admins get warned instead of silently hitting old behavior.
-    const EXPECTED_BACKEND_VERSION = '2026-12-24.3';
+    const EXPECTED_BACKEND_VERSION = '2026-12-24.4';
 
     function warnIfBackendStale(res) {
       if (state.isDemo || state.role !== 'admin' || state.backendStaleWarned) return;
@@ -8217,8 +8216,8 @@
       if (selectAllCb) selectAllCb.checked = false;
       const schedReset = document.getElementById('remote-approval-schedule');
       if (schedReset) schedReset.value = '';
-      const modeSend = document.getElementById('remote-approval-mode-send');
-      if (modeSend) { modeSend.checked = true; updateRemoteApprovalMode(); }
+      document.getElementById('remote-approval-mode-now').checked = true;
+      updateRemoteApprovalMode();
       loadScheduledRequests();
 
       if (allRecords.length === 0) {
@@ -8353,18 +8352,17 @@
       document.querySelectorAll('.remote-approval-cb').forEach(cb => { cb.checked = checked; });
     }
 
+    const isRemoteApprovalScheduled = () => document.getElementById('remote-approval-mode-schedule').checked;
+
     function remoteApprovalIdleBtnHtml() {
-      const draft = document.getElementById('remote-approval-mode-draft');
-      return draft && draft.checked
-        ? '<i data-lucide="file-text" class="w-4 h-4"></i> Save Vote Email(s) to Drafts'
+      return isRemoteApprovalScheduled()
+        ? '<i data-lucide="clock" class="w-4 h-4"></i> Schedule Approval Request'
         : '<i data-lucide="send" class="w-4 h-4"></i> Send Approval Request to High Council';
     }
 
+    // The date and time only come up once Schedule Send is chosen
     function updateRemoteApprovalMode() {
-      const draft = document.getElementById('remote-approval-mode-draft');
-      const isDraft = !!(draft && draft.checked);
-      document.getElementById('remote-approval-schedule-fields').classList.toggle('hidden', isDraft);
-      document.getElementById('remote-approval-draft-note').classList.toggle('hidden', !isDraft);
+      document.getElementById('remote-approval-schedule-fields').classList.toggle('hidden', !isRemoteApprovalScheduled());
       const btn = document.getElementById('btn-send-remote-approval');
       if (btn && !btn.disabled) {
         btn.innerHTML = remoteApprovalIdleBtnHtml();
@@ -8388,16 +8386,15 @@
         return;
       }
 
-      const draftEl = document.getElementById('remote-approval-mode-draft');
-      const draftMode = !!(draftEl && draftEl.checked);
-
-      // Optional scheduled send — validate before anything else fires (drafts don't schedule)
-      const schedEl = document.getElementById('remote-approval-schedule');
+      // Checked before anything else fires. Schedule Send without a time stops
+      // here: it must never fall through to sending now.
       let scheduledAtMs = null;
-      if (!draftMode && schedEl && schedEl.value) {
+      if (isRemoteApprovalScheduled()) {
+        const schedEl = document.getElementById('remote-approval-schedule');
         const when = new Date(schedEl.value);
         if (isNaN(when.getTime())) {
-          showToast('The schedule time is not a valid date.', 'warning');
+          showToast('Choose the date and time to send it, or switch to Send Now.', 'warning', 5000);
+          schedEl.focus();
           return;
         }
         if (when.getTime() <= Date.now()) {
@@ -8419,7 +8416,7 @@
 
       const btn = document.getElementById('btn-send-remote-approval');
       btn.disabled = true;
-      btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Sending...';
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> ${scheduledAtMs ? 'Scheduling' : 'Sending'}...`;
       lucide.createIcons();
 
       const appUrl = new URL(window.location.href);
@@ -8430,34 +8427,28 @@
         // Demo mode simulation
         setTimeout(() => {
           btn.disabled = false;
-          btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Send Approval Request to High Council';
+          btn.innerHTML = remoteApprovalIdleBtnHtml();
           lucide.createIcons();
           const hcCount = (state.records.highCouncilors || []).filter(Boolean).length || 0;
-          showToast(`[Demo Mode] Simulated approval request ${draftMode ? 'saved to Drafts' : scheduledAtMs ? 'scheduled for ' + new Date(scheduledAtMs).toLocaleString() : 'sent'} for ${selectedRecords.length} record(s) to ${hcCount} High Councilor(s).`, 'success', 6000);
+          showToast(`[Demo Mode] Simulated approval request ${scheduledAtMs ? 'scheduled for ' + new Date(scheduledAtMs).toLocaleString() : 'sent'} for ${selectedRecords.length} record(s) to ${hcCount} High Councilor(s).`, 'success', 6000);
           closeRemoteApprovalModal();
         }, 1500);
         return;
       }
 
-      // Drafts and scheduled sends use their own backend actions: an outdated
-      // Code.js deployment rejects the unknown action and sends NOTHING, instead
-      // of ignoring the flags and firing the emails immediately.
-      const approvalAction = draftMode ? 'draftApprovalRequest'
-                           : scheduledAtMs ? 'scheduleApprovalRequest'
-                           : 'sendApprovalRequest';
+      // A scheduled send uses its own backend action: an outdated Code.js
+      // deployment rejects the unknown action and sends NOTHING, instead of
+      // ignoring the time and firing the emails immediately.
+      const approvalAction = scheduledAtMs ? 'scheduleApprovalRequest' : 'sendApprovalRequest';
       apiCall(approvalAction, { selectedRecords: selectedRecords, appUrl: appUrlString, scheduledAtMs: scheduledAtMs })
         .then(res => {
           btn.disabled = false;
           btn.innerHTML = remoteApprovalIdleBtnHtml();
           lucide.createIcons();
-          if (res.success && (draftMode ? !res.drafted : scheduledAtMs ? !res.scheduled : false)) {
-            // Belt-and-suspenders: success without the mode confirmation means a
-            // mismatched backend acted on the request — tell the admin to verify.
-            showToast('The backend did not confirm the requested delivery mode — deploy the latest Code.js, then check Gmail Sent/Drafts before retrying.', 'error', 12000);
-          } else if (res.success && res.drafted) {
-            showToast(`${res.draftCount} draft email(s) saved to the Gmail Drafts of ${res.draftAccount || 'the account the Apps Script runs as'} — review and send from that account's Gmail.`, 'success', 10000);
-            showRemoteApprovalMathToast(res);
-            closeRemoteApprovalModal();
+          if (res.success && scheduledAtMs && !res.scheduled && scheduledAtMs - Date.now() > 60000) {
+            // Belt-and-suspenders: success without the confirmation means a mismatched
+            // backend acted on it. (A time under a minute away is simply sent.)
+            showToast('The backend did not confirm the schedule. Deploy the latest Code.js, then check Gmail Sent before retrying.', 'error', 12000);
           } else if (res.success && res.scheduled) {
             showToast(`Approval request for ${res.recordCount} record(s) scheduled for ${new Date(res.scheduledAtMs).toLocaleString()}. Confidentiality restrictions are re-checked when it sends.`, 'success', 8000);
             closeRemoteApprovalModal();
@@ -8466,7 +8457,7 @@
             showRemoteApprovalMathToast(res);
             closeRemoteApprovalModal();
           } else if (String(res.error || '').indexOf('Unknown action') === 0) {
-            showToast('This delivery option needs the latest Code.js deployed to Apps Script. Nothing was sent or drafted.', 'error', 10000);
+            showToast('This delivery option needs the latest Code.js deployed to Apps Script. Nothing was sent.', 'error', 10000);
           } else {
             showToast(res.error || 'Failed to send approval request.', 'error');
           }
