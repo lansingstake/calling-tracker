@@ -37,6 +37,9 @@ The app features main navigation tabs at the bottom of the screen. Their visibil
 - **Presidency:** Can manually sync data and clear the cache. Cannot change PINs.
 - **High Councilor (HC):** Can manually sync data and clear the cache.
 
+### The Bell (All Roles)
+- The bell at the top of the app opens **App & notifications** for the device you are holding: turn phone notifications on or off, send yourself a test, and see how to put the app on your Home Screen. See Section 6.
+
 ---
 
 ## 2. Admin Role: Creating and Managing Records
@@ -186,6 +189,31 @@ Admins can also set the system to automatically send emails using Google App Scr
 ### Sending a Test Email
 In the Email Digests settings card, tap **"Send Test"** to send a single test email to any email address you enter. This lets you preview what the digest looks like before sending to the full roster.
 
+### Putting the App on Your Phone
+On a phone, a card at the top of the app asks you to put it on your Home Screen. Tap **Install**, or **Show me how** for the steps for your phone and browser. **Not now** hides the card for three days.
+
+- **iPhone and iPad:** notifications only work in the app on your Home Screen (iOS 16.4 or later). Open it from there, sign in once, and turn on notifications.
+- **Android:** works in Chrome, Samsung Internet, Edge and Firefox, installed or not.
+
+### Turning On Phone Notifications
+1. Open the app on your phone and sign in with your own name.
+2. Tap **Turn on** on the card, or tap the **bell** at the top.
+3. Allow notifications when your phone asks. Tap **Send a test** to see one.
+
+Do this on each device you want notified. Signing out turns that device off.
+
+### What Gets Sent
+| Notification | When | Who gets it |
+|---|---|---|
+| **Vote needed** | A calling or ordination reaches HC Approval | High councilors who haven't voted |
+| **New action item** | It's created, or you're added to it | The people it was assigned to |
+| **Open action items** | On the days chosen in Settings | Everyone who hasn't marked theirs complete |
+
+Notifications never show a member's name or a calling, because they appear on a locked screen. A record hidden from someone never notifies them.
+
+### Choosing What Is Sent *(Admin Only)*
+In **Settings > Phone Notifications**, turn each kind on or off and pick the days and time for open action item reminders. Changes save automatically. The card also lists who has notifications on and who doesn't yet.
+
 ---
 
 ## 7. Settings — Admin Roster
@@ -231,6 +259,7 @@ To deploy this app for an entirely new stake, you will need to set up the Google
 4. **Deploy Google Apps Script:**
    - Open the Apps Script editor from the new Google Sheet (Extensions > Apps Script).
    - Copy the `Code.js` backend script into the editor.
+   - Choose **authorizeServices** in the toolbar, click **Run**, and approve every permission. Email drafts, scheduled sends and phone notifications need them.
    - Deploy as a Web App (Deploy > New Deployment). Set "Execute as: Me" and "Who has access: Anyone."
    - Copy the resulting Web App URL.
 
@@ -248,6 +277,9 @@ A: A record only appears in your tasks when the "Current Step" matches your assi
 
 **Q: A name I want to assign isn't in the dropdown list. What do I do?**
 A: The dropdown lists for assignment fields (like "Assigned Trainer" or "Set Apart By") populate from the Google Sheet settings. However, you can freely type any custom name into these boxes! Just click the box and start typing.
+
+**Q: I turned on notifications but nothing arrives. What should I check?**
+A: Tap the bell and then **Send a test**; if something is wrong it says what. If the test says it was sent but nothing appears, check that your phone allows notifications for Callings (iPhone) or your browser (Android), and that Do Not Disturb or a Focus is off. Some Android phones also hold notifications back to save battery; allow your browser to run in the background.
 
 **Q: The app seems slow to update after I make a change on my phone. Is it broken?**
 A: The app relies on a Google Sheet backend, which can sometimes take 1-3 seconds to process saves. When you change a dropdown or type in a text box, wait for the small "Saving..." toast notification at the bottom of the screen to confirm your change was securely pushed to the database.

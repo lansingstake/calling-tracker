@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Calling Tracker</title>
   <link rel="icon" type="image/png" href="CT%20Favicon.png">
-  <link rel="apple-touch-icon" href="CT%20Favicon.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
   <!-- SEO & PWA Meta -->
   <meta name="description" content="Mobile tracker for church callings, ordinations, and releases.">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Callings">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#020617">
   
@@ -129,7 +131,6 @@
     body:not(.light-theme) .text-slate-600 { color: #94a3b8 !important; }
     body:not(.light-theme) .hover\:text-slate-800:hover { color: #cbd5e1 !important; }
     /* Pulpit script boxes and other bg-slate-900 variants */
-    .light-theme [class*="bg-slate-900"] { background-color: rgba(255,255,255,0.8) !important; }
     .light-theme [class*="bg-slate-900/"] { background-color: rgba(255,255,255,0.8) !important; }
     /* Pulpit script text areas by ID (immediate, no Tailwind dependency) */
     .light-theme #sunday-ordination-script-text,
@@ -202,7 +203,7 @@
       Demo Mode
     </div>
   </div>
-  <header id="app-header" class="glass sticky top-0 z-40 px-4 py-3 flex items-center justify-between border-b border-slate-800">
+  <header id="app-header" class="glass sticky top-0 z-40 px-4 py-3 flex items-center justify-between gap-2 border-b border-slate-800">
       <div class="flex items-center gap-2">
         <img src="CT%20Favicon.png" alt="CT Logo" class="w-8 h-8 rounded-lg shadow-lg shadow-indigo-500/20 object-cover">
         <div>
@@ -218,7 +219,7 @@
     </button>
     
     <div id="user-profile" class="hidden flex items-center gap-2">
-      <button id="btn-open-data" onclick="openSpreadsheet()" class="mr-2 py-1.5 px-3 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 transition-colors text-xs font-bold whitespace-nowrap flex items-center gap-1.5 shadow-sm shadow-black/20">
+      <button id="btn-open-data" onclick="openSpreadsheet()" class="sm:mr-2 py-1.5 px-3 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 transition-colors text-xs font-bold whitespace-nowrap flex items-center gap-1.5 shadow-sm shadow-black/20">
         <i data-lucide="table" class="w-3.5 h-3.5"></i>
         <span class="hidden sm:inline">Open Calling Tracker Data</span>
       </button>
@@ -228,6 +229,9 @@
         <!-- Admin "View As" toggle: opens the member picker, or returns to admin while impersonating -->
         <button id="btn-view-as" onclick="handleViewAsClick()" class="hidden mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors"></button>
       </div>
+      <button id="btn-notifications" onclick="openPhoneDialog()" aria-label="App and notifications" title="App and notifications" class="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 hover:text-indigo-400 transition-colors">
+        <i data-lucide="bell" class="w-4 h-4"></i>
+      </button>
       <button onclick="logout()" class="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 hover:text-red-400 transition-colors">
         <i data-lucide="log-out" class="w-4 h-4"></i>
       </button>
@@ -251,6 +255,9 @@
 
   <!-- Main Content Container -->
   <main class="flex-grow w-full max-w-md mx-auto px-4 py-4">
+
+    <!-- On phones: put the app on the Home Screen, then turn on notifications -->
+    <div id="phone-card" class="hidden mb-4"></div>
 
     <!-- 1. LOGIN SCREEN -->
     <section id="view-login" class="flex flex-col items-center justify-center py-10">
@@ -779,6 +786,16 @@
         </div>
       </div>
 
+      <!-- Phone Notifications (Admin Only) -->
+      <div class="glass rounded-2xl p-5 shadow-xl hidden admin-only">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+          <i data-lucide="bell" class="w-4 h-4 text-indigo-400"></i>
+          Phone Notifications
+        </h2>
+        <p class="text-[11px] text-slate-400 mt-2">What the app sends to phones. Names never show on a notification. Changes save automatically.</p>
+        <div id="notify-settings" class="space-y-4 mt-4"></div>
+      </div>
+
       <!-- 6c. API Connection -->
       <div class="glass rounded-2xl p-5 shadow-xl space-y-4">
         <h2 class="text-lg font-bold flex items-center gap-2">
@@ -1162,22 +1179,11 @@
         window.history.replaceState({}, document.title, window.location.pathname + '#api=' + encodeURIComponent(apiParam));
       }
       
-      // Dynamically inject a Web App Manifest to preserve start_url for iOS Safari
-      const manifest = {
-        name: "Calling Tracker",
-        short_name: "Callings",
-        display: "standalone",
-        start_url: window.location.href,
-        icons: [{ src: "CT%20Favicon.png", sizes: "192x192", type: "image/png" }]
-      };
-      const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
-      const manifestUrl = URL.createObjectURL(blob);
-      const link = document.createElement('link');
-      link.rel = 'manifest';
-      link.href = manifestUrl;
-      document.head.appendChild(link);
-      
+      if (isInstalled()) remember('tracker_app_here', '1'); // Android's browser shares this, so it stops asking there
+      prepareInstall();
+
       lucide.createIcons();
+      checkPush();
       initUI();
     });
 
@@ -1663,6 +1669,7 @@
               
               localStorage.setItem('tracker_pin', pin);
               localStorage.setItem('tracker_username', res.username || '');
+              prepareInstall(); // the backend address may be new
               localStorage.setItem('tracker_is_demo', isDemoSession ? 'true' : 'false');
 
               // Nudge the browser's password manager to offer saving the PIN.
@@ -1832,6 +1839,7 @@
       if (state.role !== 'admin') state.dashboardViewType = 'active';
 
       updateRosterDatalist();
+      checkPush();
       switchTab('dashboard');
     }
 
@@ -1840,6 +1848,9 @@
       if (state.activeTab === 'settings' && getDirtySettingsSections().length > 0) {
         if (!confirm('You have unsaved Settings changes that will be lost. Log out anyway?')) return;
       }
+      // A signed-out device stays quiet
+      const leaving = state.viewingAsBackup || state;
+      if (pushSupported() && !state.isDemo) turnOffPush({ pin: leaving.pin, username: leaving.username }).catch(() => {});
       state.viewingAsBackup = null;
       state.pin = '';
       state.role = null;
@@ -1853,9 +1864,14 @@
       document.getElementById('bottom-nav').classList.add('hidden');
       document.getElementById('bottom-nav').style.display = 'none';
       document.getElementById('hc-name-selector').classList.add('hidden');
+      // Forget the name as well: it was still sent while hidden, so the next person
+      // to enter the same PIN was signed in as the one who just left
+      document.getElementById('login-hc-name').innerHTML = '';
       document.getElementById('login-pin').value = '';
       
       showView('login');
+      state.pushStatus = 'off';
+      renderPhoneCard();
       showToast('Logged out successfully', 'info');
     }
 
@@ -1951,10 +1967,10 @@
       if (!btn) return;
       if (state.viewingAsBackup) {
         btn.textContent = 'Return to Admin';
-        btn.className = 'mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors bg-amber-500/15 text-amber-400 border-amber-500/40 hover:bg-amber-500/25';
+        btn.className = 'mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap transition-colors bg-amber-500/15 text-amber-400 border-amber-500/40 hover:bg-amber-500/25';
       } else if (state.role === 'admin') {
         btn.textContent = 'View As...';
-        btn.className = 'mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors bg-slate-800 text-slate-300 border-slate-700 hover:text-indigo-400 hover:border-indigo-500/40';
+        btn.className = 'mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap transition-colors bg-slate-800 text-slate-300 border-slate-700 hover:text-indigo-400 hover:border-indigo-500/40';
       } else {
         btn.className = 'hidden';
       }
@@ -1972,7 +1988,7 @@
     // responses echo the deployed backend's version; a mismatch means the
     // Apps Script deployment is stale (pasted but never redeployed as a new
     // version) and admins get warned instead of silently hitting old behavior.
-    const EXPECTED_BACKEND_VERSION = '2026-10-23.1';
+    const EXPECTED_BACKEND_VERSION = '2026-12-24.1';
 
     function warnIfBackendStale(res) {
       if (state.isDemo || state.role !== 'admin' || state.backendStaleWarned) return;
@@ -2092,6 +2108,8 @@
         // For the Activity Log: flags stale app versions, attributes View As
         clientVersion: EXPECTED_BACKEND_VERSION,
         viewAsBy: state.viewingAsBackup ? (state.viewingAsBackup.username || 'Admin') : '',
+        // This app sends a save's phone notifications itself, behind the save
+        flushesPush: true,
         ...payload
       };
       
@@ -2119,6 +2137,11 @@
         }))
         .then(json => {
           maybeFlushClientEvents(action);
+          if (json.push && json.push.key && json.push.key !== state.pushKey) {
+            state.pushKey = json.push.key;
+            if (state.role) checkPush();
+          }
+          if (json.notify || (json.push && json.push.waiting)) apiCall('sendNotifications').catch(() => {});
           return json;
         })
         .catch(err => {
@@ -7218,7 +7241,8 @@
             </div>
           </div>
         `}).join('');
-        
+
+        loadNotificationSettings();
         setTimeout(() => lucide.createIcons(), 0);
       }
     }
@@ -7656,6 +7680,382 @@
           chevron.classList.remove('rotate-0');
         }
       }
+    }
+
+    // ============================================================
+    // HOME SCREEN APP & PHONE NOTIFICATIONS
+    // ============================================================
+    // Which device and browser this is. Browsers name their menus differently, so
+    // each gets its own steps for putting the app on the Home Screen.
+    function deviceOf(agent, touches = 0) {
+      // An iPad says it is a Mac, but no Mac has a touch screen
+      const on = /iPhone|iPod/.test(agent) ? 'iPhone' : /iPad/.test(agent) || (/Macintosh/.test(agent) && touches > 1) ? 'iPad' :
+                 /Android/.test(agent) ? 'Android' : /Windows/.test(agent) ? 'Windows' : /Mac/.test(agent) ? 'Mac' : 'Computer';
+      const browsers = [[/\bEdg(A|iOS)?\//, 'Edge'], [/SamsungBrowser/, 'Samsung Internet'], [/\b(OPR|OPT|OPX)\//, 'Opera'],
+                        [/Firefox|FxiOS/, 'Firefox'], [/DuckDuckGo|Ddg/, 'DuckDuckGo'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']];
+      // The little browser inside another app (Facebook, Google) can't install anything
+      const inApp = /\b(GSA|FBAN|FBAV|Instagram|Line)\b|; wv\)/.test(agent);
+      return { on, browser: inApp ? 'another app' : (browsers.find(([r]) => r.test(agent)) || [0, 'your browser'])[1], inApp,
+               apple: on === 'iPhone' || on === 'iPad', phone: on === 'iPhone' || on === 'iPad' || on === 'Android' };
+    }
+
+    function installSteps(d) {
+      if (d.apple) {
+        const share = 'Tap Share, the square with an arrow pointing up.';
+        return [
+          ...(d.inApp ? ['Open this page in Safari.'] : []),
+          d.inApp || d.browser === 'Safari' ? share + " If you don't see it, tap the menu button next to the address first." :
+            d.browser === 'Chrome' ? share + ' It is next to the address.' : `Open ${d.browser === 'your browser' ? 'the browser' : d.browser}'s menu and tap "Share".`,
+          'Scroll down and tap "Add to Home Screen".',
+          'If you see "Open as Web App", leave it on. Then tap "Add".',
+          'Open Callings from your Home Screen and sign in there. Then turn on notifications.'
+        ];
+      }
+      return [
+        ...(d.inApp ? ['Open this page in Chrome.'] : []),
+        ...(d.browser === 'Samsung Internet' ? ['Tap ☰ at the bottom right.', 'Tap "Add page to" or "Add to", then "Home screen".'] :
+            d.browser === 'Edge' ? ['Open the menu at the bottom.', 'Tap "Add to phone" or "Add to Home screen".'] :
+            d.browser === 'Chrome' || d.inApp ? ['Tap ⋮ at the top right.', 'Tap "Add to Home screen", then "Install".'] :
+            ["Open the browser's menu.", 'Tap "Install" or "Add to Home screen". It can be under "More".']),
+        'Open Callings from your Home screen.'
+      ];
+    }
+
+    // "Not now" keeps a card quiet for three days, on this device only
+    const PHONE_QUIET = 3 * 86400000;
+    const isQuiet = (at, now = Date.now()) => at <= now && now - at < PHONE_QUIET;
+    const thisDevice = deviceOf(navigator.userAgent, navigator.maxTouchPoints);
+    const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const remembered = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+    const remember = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* storage can be off */ } };
+
+    // Browsers that can install from a button say so with this event, and only while
+    // the app isn't installed, so one that was removed is noticed too.
+    let installOffer = null;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installOffer = e; remember('tracker_app_here', null); renderPhoneCard(); });
+    window.addEventListener('appinstalled', () => { installOffer = null; remember('tracker_app_here', '1'); renderPhoneCard(); });
+
+    // The install file. On an iPhone or iPad an app keeps its storage apart from the
+    // browser's, so the app has to open at an address that carries the backend. Their
+    // file names no start page, which makes iOS use the address of the page being
+    // added; the backend is put there first.
+    function prepareInstall() {
+      if (thisDevice.apple && state.apiUrl && !window.location.hash.includes('api=')) {
+        window.history.replaceState({}, document.title, window.location.pathname + '#api=' + encodeURIComponent(state.apiUrl));
+      }
+      const old = document.querySelector('link[rel="manifest"]');
+      if (old) old.remove();
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = thisDevice.apple ? 'ios.webmanifest' : 'app.webmanifest';
+      document.head.appendChild(link);
+    }
+
+    async function installApp() {
+      const offer = installOffer;
+      if (!offer) { openPhoneDialog(); return; }
+      installOffer = null;
+      await offer.prompt();
+      if ((await offer.userChoice).outcome !== 'accepted') remember('tracker_install_later', String(Date.now()));
+      renderPhoneCard();
+    }
+
+    // ---- Notifications on this device ----
+    // On an iPhone or iPad only the app on the Home Screen can get them, never a tab
+    const pushCapable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const pushSupported = () => pushCapable && (!thisDevice.apple || isInstalled());
+    const workerReady = 'serviceWorker' in navigator
+      ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
+      : Promise.reject(new Error('This browser does not support notifications.'));
+    workerReady.catch(() => { /* turning notifications on will say why */ });
+    const deviceLabel = () => `${thisDevice.on}, ${isInstalled() ? 'app' : thisDevice.browser}`;
+    // Signed in as yourself, on a live tracker whose backend can send
+    const canUsePush = () => !!(state.role && state.username && state.username !== 'Admin' && !state.isDemo && !state.viewingAsBackup && state.pushKey);
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.openDashboard && state.role) { closeModal(); switchTab('dashboard'); window.scrollTo(0, 0); }
+    });
+
+    function pushKeyBytes() {
+      const b64 = state.pushKey.replace(/-/g, '+').replace(/_/g, '/');
+      return Uint8Array.from(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)), c => c.charCodeAt(0));
+    }
+
+    // This browser's subscription, or null. One made for another stake's tracker
+    // (or before its key changed) can't be used here and doesn't count.
+    async function currentPush() {
+      const sub = await (await workerReady).pushManager.getSubscription();
+      if (!sub || !sub.options || !sub.options.applicationServerKey) return sub;
+      const used = new Uint8Array(sub.options.applicationServerKey), want = pushKeyBytes();
+      return used.length === want.length && used.every((b, i) => b === want[i]) ? sub : null;
+    }
+
+    async function saveThisDevice(sub) {
+      const j = sub.toJSON();
+      const res = await apiCall('saveDevice', { endpoint: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, label: deviceLabel() });
+      if (!res.success) throw new Error(res.error || 'This device could not be saved.');
+      remember('tracker_push_saved', pushSavedStamp(sub));
+    }
+    const pushSavedStamp = (sub) => [state.apiUrl, state.username, sub.endpoint, new Date().toDateString()].join('|');
+
+    async function turnOnPush() {
+      // Asked first and directly from the tap: iPhones and Firefox insist on it
+      if (await Notification.requestPermission() !== 'granted') {
+        throw new Error(thisDevice.apple
+          ? `Notifications are off for this app. In the ${thisDevice.on}'s Settings, open Notifications, choose Callings and allow them. Then try again.`
+          : "Notifications are blocked for this site. Allow them in your browser's site settings, then try again.");
+      }
+      const manager = (await workerReady).pushManager;
+      let sub = await currentPush();
+      if (!sub) {
+        const other = await manager.getSubscription();
+        if (other) await other.unsubscribe();
+        sub = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
+      }
+      try { await saveThisDevice(sub); } catch (err) { await sub.unsubscribe(); throw err; }
+    }
+
+    // who: the sign-in to use when this happens on the way out of the app
+    async function turnOffPush(who = {}) {
+      const sub = await (await workerReady).pushManager.getSubscription();
+      if (!sub) return;
+      remember('tracker_push_saved', null);
+      try { await apiCall('removeDevice', { endpoint: sub.endpoint, label: deviceLabel(), ...who }); }
+      finally { await sub.unsubscribe(); } // the address stops working either way
+    }
+
+    // Looks at where things stand on this device and redraws the bell and the card.
+    // Browsers change a phone's address now and then, so it is saved again once a day.
+    async function checkPush() {
+      let status = 'off';
+      try {
+        if (!pushSupported()) status = 'unsupported';
+        else if (Notification.permission === 'denied') status = 'blocked';
+        else if (canUsePush() && Notification.permission === 'granted') {
+          const sub = await currentPush();
+          if (sub) {
+            status = 'on';
+            if (remembered('tracker_push_saved') !== pushSavedStamp(sub)) saveThisDevice(sub).catch(() => { /* tried again next time */ });
+          }
+        }
+      } catch (err) { status = 'unsupported'; }
+      state.pushStatus = status;
+      renderPhoneCard();
+      return status;
+    }
+
+    // The card above every screen on a phone: first the app, then its notifications
+    function phoneCardFor(s) {
+      if (!s.phone) return '';
+      if (!s.installed && (s.offered || !s.haveApp) && !isQuiet(s.installLater, s.now)) return 'install';
+      if (s.canUse && s.status === 'off' && !isQuiet(s.notifyLater, s.now)) return 'notify';
+      return '';
+    }
+
+    function renderPhoneCard() {
+      const bell = document.getElementById('btn-notifications');
+      if (bell) {
+        bell.classList.toggle('hidden', !!state.viewingAsBackup || !!state.isDemo);
+        bell.innerHTML = `<i data-lucide="${state.pushStatus === 'on' ? 'bell-ring' : 'bell'}" class="w-4 h-4"></i>`;
+        bell.classList.toggle('text-emerald-400', state.pushStatus === 'on');
+        bell.classList.toggle('text-slate-400', state.pushStatus !== 'on');
+      }
+      const box = document.getElementById('phone-card');
+      if (!box) return;
+      const card = phoneCardFor({
+        phone: thisDevice.phone, installed: isInstalled(), offered: !!installOffer, haveApp: remembered('tracker_app_here') === '1', now: Date.now(),
+        installLater: Number(remembered('tracker_install_later')), notifyLater: Number(remembered('tracker_notify_later')), canUse: canUsePush(), status: state.pushStatus
+      });
+      box.classList.toggle('hidden', !card);
+      const install = card === 'install';
+      box.innerHTML = !card ? '' : `
+        <div class="glass rounded-2xl p-4 border border-indigo-500/40 shadow-xl">
+          <div class="flex items-start gap-3">
+            <img src="icons/icon-192.png" alt="" class="w-11 h-11 rounded-xl flex-shrink-0">
+            <div class="min-w-0">
+              <h2 class="text-base font-bold text-slate-100">${install ? 'Put this app on your Home Screen' : `Get notified on this ${thisDevice.apple ? thisDevice.on : 'phone'}`}</h2>
+              <p class="text-sm text-slate-400 mt-0.5">${!install ? "You'll hear when your vote is needed or an action item is yours." :
+                thisDevice.apple ? `It opens like any other app, and it's the only way to get notifications on an ${thisDevice.on}.` :
+                'It opens like any other app, without the browser around it.'}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 mt-3">
+            <button onclick="${install ? `putPhoneCardOff('install')` : `putPhoneCardOff('notify')`}" class="py-2.5 rounded-xl text-sm font-semibold bg-slate-800 border border-slate-700 text-slate-300">Not now</button>
+            <button onclick="${install ? 'installApp()' : 'openPhoneDialog(true)'}" class="py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">${!install ? 'Turn on' : installOffer ? 'Install' : 'Show me how'}</button>
+          </div>
+        </div>`;
+      lucide.createIcons();
+    }
+
+    function putPhoneCardOff(which) {
+      remember(`tracker_${which}_later`, String(Date.now()));
+      renderPhoneCard();
+    }
+
+    // The bell: notifications for this device, and the steps for the Home Screen
+    function openPhoneDialog(turnOnNow) {
+      closePhoneDialog();
+      const overlay = document.createElement('div');
+      overlay.id = 'phone-dialog';
+      overlay.className = 'fixed inset-0 bg-black/60 z-[100] flex items-center justify-center backdrop-blur-sm';
+      overlay.onclick = (e) => { if (e.target === overlay) closePhoneDialog(); };
+      document.body.appendChild(overlay);
+      document.addEventListener('keydown', phoneDialogKeys);
+      drawPhoneDialog();
+      if (turnOnNow === true) flipPush();
+    }
+    function phoneDialogKeys(e) { if (e.key === 'Escape') closePhoneDialog(); }
+    function closePhoneDialog() {
+      const overlay = document.getElementById('phone-dialog');
+      if (overlay) overlay.remove();
+      document.removeEventListener('keydown', phoneDialogKeys);
+    }
+
+    function drawPhoneDialog(said, busy) {
+      const overlay = document.getElementById('phone-dialog');
+      if (!overlay) return;
+      const d = thisDevice, on = state.pushStatus === 'on';
+      const small = 'text-sm text-slate-400';
+      let alerts;
+      if (d.apple && !isInstalled()) alerts = `<p class="${small}">On an ${d.on}, notifications only come from the app on your Home Screen. Follow the steps above, open the app from there, and turn them on with the bell.</p>`;
+      else if (!pushCapable) alerts = `<p class="${small}">${d.apple ? `Notifications need iOS 16.4 or later. In the ${d.on}'s Settings, open General, then Software Update. Already up to date? Remove this app from your Home Screen and add it again.` : "This browser can't receive notifications. On Android, use Chrome, Samsung Internet, Edge or Firefox."}</p>`;
+      else if (!state.role) alerts = `<p class="${small}">Sign in first, then come back here to turn on notifications.</p>`;
+      else if (!state.pushKey) alerts = `<p class="${small}">The tracker's backend needs its update before notifications can be turned on.</p>`;
+      else if (state.username === 'Admin') alerts = `<p class="${small}">Sign in with your own name to get notifications.</p>`;
+      else alerts = `
+        <button type="button" role="switch" aria-checked="${on}" onclick="flipPush()" ${busy ? 'disabled' : ''} class="w-full flex items-center justify-between gap-3 py-3 px-4 rounded-xl bg-slate-800 border border-slate-700 text-left ${busy ? 'opacity-70' : ''}">
+          <span class="text-sm font-semibold text-slate-200">Notifications on this device</span>
+          <span class="flex items-center gap-2 flex-shrink-0">
+            <b class="text-xs ${on ? 'text-emerald-400' : 'text-slate-400'}">${busy ? 'Working' : on ? 'On' : 'Off'}</b>
+            <span class="w-10 h-6 rounded-full p-0.5 transition-colors ${on ? 'bg-emerald-600' : 'bg-slate-600'}"><span class="block w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}"></span></span>
+          </span>
+        </button>
+        ${on ? `<button onclick="testPush()" ${busy ? 'disabled' : ''} class="w-full mt-2 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 border border-slate-700 text-slate-300">Send a test</button>` : ''}
+        ${said ? `<p role="alert" class="text-sm mt-2 ${said.bad ? 'text-red-400' : 'text-emerald-400'}">${escapeHtml(said.text)}</p>` : ''}
+        <p class="${small} mt-3">You'll hear when ${state.role === 'hc' ? 'a calling or ordination needs your vote, when ' : ''}you're assigned an action item, and about unfinished ones on the days your admin picked. Names never show.</p>`;
+      const steps = `<ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-300">${installSteps(d).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>` +
+        (d.apple ? `<p class="${small} mt-2">No "Add to Home Screen"? Open this page in Safari and try it there. Notifications need iOS 16.4 or later.</p>` : '') +
+        `<button onclick="remember('tracker_app_here', '1'); closePhoneDialog(); renderPhoneCard();" class="mt-3 text-sm font-semibold text-slate-300 underline underline-offset-2">It's already there</button>`;
+      const app = isInstalled() ? `<p class="${small}">Installed. You're using it now.</p>` :
+        installOffer ? '<button onclick="closePhoneDialog(); installApp()" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Install the app</button>' :
+        d.phone ? steps : `<p class="${small}">On a phone, open the tracker there and it helps you put it on the Home Screen. On a computer, Chrome and Edge can install it from the right end of the address bar.</p>`;
+      const block = (title, body) => `<section><h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">${title}</h4>${body}</section>`;
+      const parts = [block('Notifications', alerts), block('App on your Home Screen', app)];
+      if (d.phone && !isInstalled() && (d.apple || !state.role)) parts.reverse(); // what to do first, first
+      overlay.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-label="App and notifications" class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-sm w-full mx-4 max-h-[85vh] flex flex-col">
+          <div class="flex items-center justify-between gap-3 p-5 pb-3 flex-shrink-0">
+            <h3 class="text-lg font-bold text-slate-100">App &amp; notifications</h3>
+            <button onclick="closePhoneDialog()" aria-label="Close" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors flex-shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="overflow-y-auto px-5 pb-5 space-y-5">${parts.join('')}</div>
+        </div>`;
+      lucide.createIcons();
+    }
+
+    async function flipPush() {
+      const on = state.pushStatus === 'on';
+      drawPhoneDialog(null, true);
+      let said = null;
+      try {
+        await (on ? turnOffPush() : turnOnPush());
+        if (!on) said = { text: 'Notifications are on. Send a test to see one.' };
+      } catch (err) { said = { text: err.message || 'That did not work. Please try again.', bad: true }; }
+      await checkPush();
+      drawPhoneDialog(said);
+    }
+
+    async function testPush() {
+      drawPhoneDialog(null, true);
+      let said;
+      try {
+        const sub = await currentPush();
+        const res = await apiCall('sendTestNotification', { endpoint: sub ? sub.endpoint : '' });
+        said = res.success ? { text: 'Sent. It should arrive in a few seconds.' } : { text: res.error, bad: true };
+      } catch (err) { said = { text: 'Could not reach the server. Please try again.', bad: true }; }
+      drawPhoneDialog(said);
+    }
+
+    // ---- Settings: what is sent, and on which days ----
+    let notifySettings = null, notifySaving = false, notifyChanged = false;
+
+    function loadNotificationSettings() {
+      const box = document.getElementById('notify-settings');
+      if (!box || state.role !== 'admin') return;
+      if (state.isDemo) { box.innerHTML = '<p class="text-sm text-slate-400">Not available in demo mode.</p>'; return; }
+      if (!notifySettings) box.innerHTML = '<p class="text-sm text-slate-400">Loading...</p>';
+      apiCall('getNotificationSettings').then(res => {
+        if (!res.success) throw new Error(/^Unknown action/.test(res.error || '') ? "The tracker's backend needs its update before notifications can be set up." : res.error);
+        if (!notifySaving) notifySettings = res.settings;
+        state.notifyPeople = res.people || [];
+        renderNotificationSettings();
+      }).catch(err => { box.innerHTML = `<p class="text-sm text-red-400">${escapeHtml(err.message || 'Could not load these settings.')}</p>`; });
+    }
+
+    function renderNotificationSettings(said) {
+      const box = document.getElementById('notify-settings'), s = notifySettings;
+      if (!box || !s) return;
+      const tick = (key, title, note) => `
+        <label class="flex items-start gap-3 cursor-pointer select-none">
+          <input type="checkbox" ${s[key] ? 'checked' : ''} onchange="changeNotifySetting({ ${key}: this.checked })" class="mt-0.5 w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700 flex-shrink-0">
+          <span><span class="block text-sm font-semibold text-slate-200">${title}</span><span class="block text-xs text-slate-400">${note}</span></span>
+        </label>`;
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const hourName = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+      const on = (state.notifyPeople || []).filter(p => p.devices.length), off = (state.notifyPeople || []).filter(p => !p.devices.length);
+      box.innerHTML = `
+        <div class="space-y-3">
+          ${tick('votes', 'A vote is needed', "As soon as a calling or ordination reaches HC Approval, to each high councilor who hasn't voted.")}
+          ${tick('actions', 'A new action item', "As soon as it's assigned, to the people it's assigned to.")}
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-slate-200">Remind people about open action items on</p>
+          <div class="flex justify-between gap-1 mt-2" role="group" aria-label="Reminder days">
+            ${days.map((d, i) => `<button type="button" aria-label="${d}" aria-pressed="${s.days.includes(i)}" onclick="toggleNotifyDay(${i})" class="w-10 h-10 rounded-full text-sm font-bold border transition-colors ${s.days.includes(i) ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}">${d[0]}</button>`).join('')}
+          </div>
+          <label class="flex items-center gap-2 mt-3 text-sm text-slate-300 ${s.days.length ? '' : 'opacity-50'}">Starting at
+            <select onchange="changeNotifySetting({ hour: Number(this.value) })" ${s.days.length ? '' : 'disabled'} class="glass rounded-lg px-2.5 py-1.5 text-sm text-slate-200">
+              ${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === s.hour ? 'selected' : ''}>${hourName(h)}</option>`).join('')}
+            </select>
+          </label>
+          <p class="text-xs text-slate-400 mt-1.5">${s.days.length ? `Goes to everyone who hasn't marked theirs complete, sometime between ${hourName(s.hour)} and ${hourName((s.hour + 1) % 24)}.` : 'No days chosen, so open action items are not repeated.'}</p>
+        </div>
+        <p class="text-xs font-semibold h-4 ${said && said.bad ? 'text-red-400' : 'text-emerald-400'}" role="status">${said ? escapeHtml(said.text) : ''}</p>
+        <div class="border-t border-slate-800 pt-3">
+          <p class="text-sm font-semibold text-slate-200">Who has notifications on</p>
+          ${on.length ? `<ul class="mt-1 space-y-0.5">${on.map(p => `<li class="text-sm text-slate-300">${escapeHtml(p.name)} <span class="text-xs text-slate-400">${escapeHtml([...new Set(p.devices)].join('; '))}</span></li>`).join('')}</ul>` : '<p class="text-sm text-slate-400 mt-1">Nobody yet.</p>'}
+          ${off.length ? `<p class="text-xs text-slate-400 mt-2">Not yet: ${off.map(p => escapeHtml(p.name)).join(', ')}. Each person turns them on with the bell at the top of the app.</p>` : ''}
+        </div>`;
+    }
+
+    function toggleNotifyDay(day) {
+      const days = notifySettings.days;
+      changeNotifySetting({ days: days.includes(day) ? days.filter(d => d !== day) : [...days, day].sort() });
+    }
+
+    // Shown at once and saved behind it. Changes made while one save is running go
+    // out together in the next, so tapping several days makes two saves at most.
+    function changeNotifySetting(change) {
+      notifySettings = { ...notifySettings, ...change };
+      renderNotificationSettings({ text: 'Saving...' });
+      notifyChanged = true;
+      if (notifySaving) return;
+      notifySaving = true;
+      const save = () => {
+        notifyChanged = false;
+        return apiCall('saveNotificationSettings', { settings: notifySettings }).then(res => {
+          if (!res.success) throw new Error(res.error || 'Not saved.');
+          if (notifyChanged) return save();
+          notifySettings = res.settings;
+        });
+      };
+      save().then(() => { notifySaving = false; renderNotificationSettings({ text: 'Saved' }); })
+        .catch(err => {
+          notifySaving = false;
+          notifySettings = null; // show what is really in effect
+          showToast(err.message || 'Not saved.', 'error', 8000);
+          loadNotificationSettings();
+        });
     }
 
     // UI Toasts notifications helper
